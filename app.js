@@ -8,18 +8,30 @@ const NUS_SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // we write commands here
 const NUS_TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // logger notifies lines here
 const DEVICE_NAME = 'WxLogger';
+const APP_VERSION = 'v5';
 const GAP_S = 3 * 120;                                     // break graph lines at gaps longer than this
 
 // ================================================================ settings
 const S = (() => {
   const def = { name: '', lat: '', lon: '', tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-                poll: 30, autoTime: true, rangeH: 168 };
+                poll: 30, autoTime: true, rangeH: 168, uT: 'C', uW: 'kt', uP: 'hPa' };
   let s = def;
   try { s = Object.assign({}, def, JSON.parse(localStorage.getItem('wx.settings') || '{}')); } catch (e) {}
   return new Proxy(s, { set(o, k, v) { o[k] = v; try { localStorage.setItem('wx.settings', JSON.stringify(o)); } catch (e) {} return true; } });
 })();
 const siteLat = () => (S.lat === '' || isNaN(+S.lat)) ? null : +S.lat;
 const siteLon = () => (S.lon === '' || isNaN(+S.lon)) ? null : +S.lon;
+
+// ================================================================ units (display only; data stay °C, m/s, hPa)
+const U = {
+  t(c)  { return c == null ? null : S.uT === 'F' ? c * 9 / 5 + 32 : c; },
+  w(ms) { return ms == null ? null : { kt: ms / 0.514444, ms, kmh: ms * 3.6, mph: ms / 0.44704 }[S.uW] ?? ms; },
+  p(h)  { return h == null ? null : { hPa: h, inHg: h / 33.8639, mmHg: h / 1.333224 }[S.uP] ?? h; },
+  tl() { return S.uT === 'F' ? '°F' : '°C'; },
+  wl() { return { kt: 'kt', ms: 'm/s', kmh: 'km/h', mph: 'mph' }[S.uW] || 'm/s'; },
+  pl() { return S.uP; },
+  pd() { return S.uP === 'inHg' ? 2 : 1; },
+};
 
 // ================================================================ storage (IndexedDB)
 const DB = {
@@ -246,22 +258,48 @@ const UI = {
   fmt(v, d) { return v == null || !isFinite(v) ? '--' : v.toFixed(d); }
 };
 
+function connMsg(html) {
+  const el = $('connMsg');
+  el.innerHTML = html || '';
+  el.hidden = !html;
+}
+
+const BLE_HINTS = `<ul style="margin:6px 0 0;padding-left:20px">
+  <li>Bluetooth is switched on (quick settings).</li>
+  <li>Chrome is allowed to find devices: Android Settings → Apps → Chrome → Permissions → <b>Nearby devices</b> → Allow.</li>
+  <li>On Android 11 or older, <b>Location</b> must also be on, and Chrome must have the Location permission.</li>
+  <li>The laptop isn't connected to the logger, and you're close to the box.</li>
+</ul>`;
+
 async function connectFlow() {
-  if (!navigator.bluetooth) return;
+  connMsg(navigator.bluetooth ? 'Opening the Bluetooth device list…' : '');
+  if (!navigator.bluetooth) {
+    connMsg(`<b>This browser has no Web Bluetooth.</b> Open the app in <b>Chrome</b> (not Firefox, and not a browser built into another app), from its <b>https://</b> address. Address now: ${location.protocol}//${location.host}`);
+    return;
+  }
   if (Link.connected) { Link.disconnect(); return; }
   try {
-    if (!Link.dev) await Link.pick();
+    if (!Link.dev) await Link.pick();                      // must be the first await: needs the tap
+    connMsg('Connecting…');
     try { await Link.open(); }
     catch (e) {
-      // Saved device no longer reachable without a new pick: forget it, ask the user to tap again.
-      log('Could not reconnect: ' + e.message, 'err');
+      log('Could not connect: ' + e.message, 'err');
       Link.dev = null;
-      alert('Could not connect. Make sure the laptop is not connected to the logger (only one connection at a time), stand close to the box, and tap Connect again.');
+      connMsg(`<b>Found the logger but could not connect</b> (${e.message}). Tap Connect again.` + BLE_HINTS);
       return;
     }
+    connMsg('');
     await Link.handshake();
   } catch (e) {
-    if (e.name !== 'NotFoundError') { log('Connect failed: ' + e.message, 'err'); alert('Connect failed: ' + e.message); }
+    log(`Connect failed: ${e.name}: ${e.message}`, 'err');
+    if (e.name === 'NotFoundError' && /cancel/i.test(e.message)) {
+      connMsg(`No device chosen. If the list was empty or "WxLogger" wasn't in it, check:` + BLE_HINTS);
+      return;
+    }
+    let avail = null;
+    try { avail = await navigator.bluetooth.getAvailability(); } catch (x) {}
+    connMsg(`<b>Bluetooth request refused:</b> ${e.name}: ${e.message}` +
+      (avail === false ? '<br>Chrome reports <b>no usable Bluetooth adapter</b>.' : '') + BLE_HINTS);
   }
 }
 
@@ -270,10 +308,11 @@ const Now = {
   last: null, lastAt: 0, src: '', lastPoll: 0,
   show(r, src) {
     this.last = r; this.lastAt = Date.now(); this.src = src;
-    $('nTa').textContent = UI.fmt(r.ta, 1);
-    $('nW').textContent = UI.fmt(r.w, 1) + ' m/s';
-    $('nWk').textContent = src === 'live reading' ? 'Wind (mean so far this 2 min)' : 'Wind (2-min mean)';
-    $('nG').textContent = r.g == null ? '' : `gust ${r.g.toFixed(1)} m/s (max 3-s)`;
+    $('nTa').textContent = UI.fmt(U.t(r.ta), 1);
+    $('nTaU').textContent = 'air ' + U.tl();
+    $('nW').textContent = UI.fmt(U.w(r.w), 1) + ' ' + U.wl();
+    $('nWk').textContent = src === 'live reading' ? 'Wind, mean so far' : 'Wind, 2-min mean';
+    $('nG').textContent = r.g == null ? '' : `gust ${U.w(r.g).toFixed(1)} ${U.wl()} (max 3-s)`;
     if (r.d == null) { $('nD').textContent = 'calm'; $('nDc').textContent = ''; $('nArrow').style.visibility = 'hidden'; }
     else {
       $('nD').textContent = r.d.toFixed(0) + '°'; $('nDc').textContent = C.compass(r.d);
@@ -283,8 +322,8 @@ const Now = {
     $('nRh').textContent = UI.fmt(r.rh, 0) + ' %';
     const ri = (r.ta != null && r.ta < 0) ? C.rhIce(r.rh, r.ta) : null;
     $('nRhi').textContent = ri == null ? '' : `${ri.toFixed(0)} % over ice`;
-    $('nP').textContent = UI.fmt(r.p, 1);
-    $('nTb').textContent = UI.fmt(r.tb, 1);
+    $('nP').textContent = UI.fmt(U.p(r.p), U.pd()); $('nPu').textContent = U.pl();
+    $('nTb').textContent = UI.fmt(U.t(r.tb), 1); $('nTbu').textContent = U.tl();
     $('nV').textContent = UI.fmt(r.v, 2);
     $('nVs').textContent = 'V (no load)';
     const fl = C.flagNames(r.f).filter(n => n !== 'WIND_DAVIS');
@@ -399,13 +438,13 @@ async function download(full) {
 
 // ================================================================ graphs
 const CHARTS = [
-  { title: 'Temperature °C', s: [{ k: 'ta', n: 'air', c: '--c1' }, { k: 'tb', n: 'box', c: '--c2' }] },
-  { title: 'Relative humidity %', s: [{ k: 'rh', n: 'over water', c: '--c1' },
+  { title: () => 'Temperature ' + U.tl(), s: [{ f: r => U.t(r.ta), n: 'air', c: '--c1' }, { f: r => U.t(r.tb), n: 'box', c: '--c3' }] },
+  { title: () => 'Relative humidity %', s: [{ k: 'rh', n: 'over water', c: '--c1' },
       { f: r => (r.ta != null && r.ta < 0 ? C.rhIce(r.rh, r.ta) : null), n: 'over ice (below 0 °C)', c: '--c4' }] },
-  { title: 'Station pressure hPa', s: [{ k: 'p', n: '', c: '--c1' }] },
-  { title: 'Wind m/s', s: [{ k: 'w', n: 'mean', c: '--c1' }, { k: 'g', n: 'gust', c: '--c2' }], y0: 0 },
-  { title: 'Wind from °', s: [{ k: 'd', n: '', c: '--c3', dots: true }], fixed: [0, 360], ticks: [0, 90, 180, 270, 360] },
-  { title: 'Battery V (no load)', s: [{ k: 'v', n: '', c: '--c3' }] },
+  { title: () => 'Station pressure ' + U.pl(), s: [{ f: r => U.p(r.p), n: '', c: '--c1' }] },
+  { title: () => 'Wind ' + U.wl(), s: [{ f: r => U.w(r.w), n: 'mean', c: '--c1' }, { f: r => U.w(r.g), n: 'gust', c: '--c2' }], y0: 0 },
+  { title: () => 'Wind from ° (true)', s: [{ k: 'd', n: '', c: '--c2', dots: true }], fixed: [0, 360], ticks: [0, 90, 180, 270, 360] },
+  { title: () => 'Battery V (no load)', s: [{ k: 'v', n: '', c: '--c3' }] },
 ];
 
 const Graphs = {
@@ -416,7 +455,8 @@ const Graphs = {
     CHARTS.forEach((ch, i) => {
       const d = document.createElement('div'); d.className = 'chart';
       const legend = ch.s.filter(s => s.n).map(s => `<i style="color:var(${s.c})">● ${s.n}</i>`).join('');
-      d.innerHTML = `<div class="title"><b>${ch.title}</b>${legend}</div><canvas></canvas>`;
+      d.innerHTML = `<div class="title"><b></b>${legend}</div><canvas></canvas>`;
+      ch.titleEl = d.querySelector('b');
       host.appendChild(d);
       ch.cv = d.querySelector('canvas');
       const pick = e => {
@@ -448,6 +488,7 @@ const Graphs = {
     this.draw();
   },
   draw() {
+    if (!this.built) return;
     const win = this.window();
     const tz = S.tz;
     if (!win) { $('rangeLbl').textContent = 'No data yet. Download from the logger on the Data tab.'; CHARTS.forEach(ch => this.clear(ch)); return; }
@@ -457,7 +498,7 @@ const Graphs = {
     const rows = Data.real;
     const i0 = lowerBound(rows, x0 - GAP_S), i1 = lowerBound(rows, x1 + GAP_S);
     const vis = rows.slice(i0, i1);
-    CHARTS.forEach(ch => this.drawChart(ch, vis, x0, x1));
+    CHARTS.forEach(ch => { if (ch.titleEl) ch.titleEl.textContent = ch.title(); this.drawChart(ch, vis, x0, x1); });
   },
   clear(ch) { const cv = ch.cv; if (!cv) return; const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, cv.width, cv.height); },
   drawChart(ch, vis, x0, x1) {
@@ -493,8 +534,8 @@ const Graphs = {
     const X = t => L + (t - x0) / (x1 - x0) * W, Y = v => T + (1 - (v - lo) / (hi - lo)) * H;
 
     // grid + y labels
-    ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
-    ctx.strokeStyle = '#223040'; ctx.fillStyle = '#8b9bab'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.font = '12px Barlow, system-ui, sans-serif'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(159,180,196,.14)'; ctx.fillStyle = '#9FB4C4'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (const v of ticks) { const y = Math.round(Y(v)) + .5; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + W, y); ctx.stroke(); ctx.fillText(fmtTick(v, ticks), L - 4, y); }
     // x labels
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -517,7 +558,7 @@ const Graphs = {
     ctx.restore();
     // cursor
     if (this.cursorT != null && this.cursorT >= x0 && this.cursorT <= x1) {
-      ctx.strokeStyle = '#e6edf3'; ctx.globalAlpha = .5;
+      ctx.strokeStyle = '#39FF14'; ctx.globalAlpha = .7;
       const x = Math.round(X(this.cursorT)) + .5; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + H); ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -530,9 +571,9 @@ const Graphs = {
     if (Math.abs(r.t - this.cursorT) > GAP_S) { $('readout').textContent = 'No data at this time.'; return; }
     const ri = r.ta != null && r.ta < 0 ? C.rhIce(r.rh, r.ta) : null;
     $('readout').innerHTML =
-      `<b>${C.ymdhm(r.t * 1000, S.tz)}</b> · air ${UI.fmt(r.ta, 1)} °C · RH ${UI.fmt(r.rh, 0)} %` + (ri != null ? ` (ice ${ri.toFixed(0)} %)` : '') +
-      ` · ${UI.fmt(r.p, 1)} hPa<br>wind ${UI.fmt(r.w, 1)} m/s, gust ${UI.fmt(r.g, 1)}, from ${r.d == null ? 'calm' : r.d.toFixed(0) + '° ' + C.compass(r.d)}` +
-      ` · box ${UI.fmt(r.tb, 1)} °C · ${UI.fmt(r.v, 2)} V` +
+      `<b>${C.ymdhm(r.t * 1000, S.tz)}</b> · air ${UI.fmt(U.t(r.ta), 1)} ${U.tl()} · RH ${UI.fmt(r.rh, 0)} %` + (ri != null ? ` (ice ${ri.toFixed(0)} %)` : '') +
+      ` · ${UI.fmt(U.p(r.p), U.pd())} ${U.pl()}<br>wind ${UI.fmt(U.w(r.w), 1)} ${U.wl()}, gust ${UI.fmt(U.w(r.g), 1)}, from ${r.d == null ? 'calm' : r.d.toFixed(0) + '° ' + C.compass(r.d)}` +
+      ` · box ${UI.fmt(U.t(r.tb), 1)} ${U.tl()} · ${UI.fmt(r.v, 2)} V` +
       (C.flagNames(r.f).filter(n => n !== 'WIND_DAVIS').length ? ` · flags ${C.flagNames(r.f).filter(n => n !== 'WIND_DAVIS').join(', ')}` : '');
   },
   pan(dir) {
@@ -581,6 +622,25 @@ function timeTicks(x0, x1, tz, widthPx) {
   return out;
 }
 
+// ================================================================ magnetic declination (WMM, offline)
+const Mag = {
+  key: '', val: null,
+  get(ms, lat, lon) {
+    if (lat == null || lon == null || !window.WMM) return null;
+    const key = `${lat},${lon},${Math.floor(ms / 3600000)}`;      // recompute at most hourly
+    if (key === this.key) return this.val;
+    const yr = WMM.decimalYear(ms);
+    const r = WMM.declination(lat, lon, 0, yr);
+    let note = '', cls = 'muted';
+    if (r.h < 2000) { note = 'Near the magnetic pole (WMM blackout zone): compass and declination are unreliable here.'; cls = 'bad'; }
+    else if (r.h < 6000) { note = 'Near the magnetic pole (WMM caution zone): compass readings may be off.'; cls = 'warn'; }
+    if (yr >= WMM.VALID_TO) { note = (note ? note + ' ' : '') + `The ${WMM.MODEL} model expired at ${WMM.VALID_TO}: update wmm.js.`; cls = 'warn'; }
+    this.key = key; this.val = { dec: r.dec, h: r.h, note, cls };
+    return this.val;
+  },
+  fmt(d) { return `${Math.abs(d).toFixed(1)}° ${d >= 0 ? 'E' : 'W'}`; }
+};
+
 // ================================================================ clocks
 const Clocks = {
   tick() {
@@ -589,8 +649,11 @@ const Clocks = {
     $('cUtcD').textContent = C.ymdInZone(now, 'UTC');
     $('cLocH').textContent = `Site local time · ${tz}`;
     $('cLoc').textContent = C.hm(now, tz, true);
-    $('cLocD').textContent = `${C.ymdInZone(now, tz)} · ${C.tzOffsetLabel(now, tz)}`;
     const lat = siteLat(), lon = siteLon();
+    const mag = Mag.get(now, lat, lon);
+    $('cLocD').textContent = `${C.ymdInZone(now, tz)} · ${C.tzOffsetLabel(now, tz)}` + (mag ? ` · Decl ${Mag.fmt(mag.dec)}` : '');
+    $('cDeclNote').innerHTML = !mag ? 'Magnetic declination: set the site position in Settings.'
+      : mag.note ? `<span class="${mag.cls}">${mag.note}</span>` : '';
     $('cSunNeedPos').hidden = lat != null && lon != null;
     $('cSun').hidden = !(lat != null && lon != null);
     if (lat != null && lon != null) {
@@ -600,7 +663,8 @@ const Clocks = {
       const sp = C.sunPosition(now, lat, lon), el = sp.el;
       $('cEl').textContent = el.toFixed(1) + '°';
       $('cAz').textContent = sp.az.toFixed(0) + '°';
-      $('cAzC').textContent = C.compass(sp.az) + (el < 0 ? ' · below the horizon' : '');
+      const magAz = mag ? ((sp.az - mag.dec) % 360 + 360) % 360 : null;
+      $('cAzC').textContent = C.compass(sp.az) + (magAz != null ? ` · ${magAz.toFixed(0)}° magnetic` : '') + (el < 0 ? ' · below the horizon' : '');
       $('cAzA').style.transform = `rotate(${sp.az}deg)`;
       let rate = C.sunPosition(now + 1800000, lat, lon).az - C.sunPosition(now - 1800000, lat, lon).az;
       rate = ((rate + 540) % 360) - 180;                     // degrees per hour, wrapped
@@ -720,20 +784,30 @@ function setTab(name) {
   document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   if (name === 'graphs') Graphs.show();
-  if (name === 'data') DataTab.render();
-  if (name === 'logger') { Logger.render(); $('log').textContent = logLines.join('\n'); }
+  if (name === 'settings') DataTab.render();
+  if (name === 'logger') { Logger.render(); DataTab.render(); $('log').textContent = logLines.join('\n'); }
   window.scrollTo(0, 0);
 }
 
+function siteSub() {
+  $('siteSub').textContent = [S.name || 'High Latitude Logistics', APP_VERSION, navigator.bluetooth ? '' : 'no Web Bluetooth']
+    .filter(Boolean).join(' · ');
+}
+
 function initSettingsUi() {
-  $('siteTitle').textContent = S.name ? `WxLogger · ${S.name}` : 'WxLogger';
+  siteSub();
   $('sName').value = S.name; $('sLat').value = S.lat; $('sLon').value = S.lon;
   let zones = [];
   try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) {}
   if (!zones.includes('UTC')) zones.unshift('UTC');
   if (!zones.includes(S.tz)) zones.unshift(S.tz);
   $('sTz').innerHTML = zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('');
-  $('sName').onchange = e => { S.name = e.target.value.trim(); $('siteTitle').textContent = S.name ? `WxLogger · ${S.name}` : 'WxLogger'; };
+  $('sName').onchange = e => { S.name = e.target.value.trim(); siteSub(); };
+  // units
+  [['uT', 'uT'], ['uW', 'uW'], ['uP', 'uP']].forEach(([id, key]) => {
+    $(id).value = S[key];
+    $(id).onchange = e => { S[key] = e.target.value; if (Now.last) Now.show(Now.last, Now.src); Graphs.draw(); Graphs.readout(); };
+  });
   const coord = (id, key, lim) => $(id).onchange = e => {
     const v = e.target.value.trim();
     if (v === '' || (!isNaN(+v) && Math.abs(+v) <= lim)) { S[key] = v; e.target.style.borderColor = ''; Clocks.tick(); }
@@ -761,9 +835,10 @@ function initSettingsUi() {
 }
 
 function init() {
+
   if (!navigator.bluetooth) {
     $('noBle').hidden = false;
-    ['connectBtn', 'nowBtn', 'dumpBtn', 'dumpFullBtn'].forEach(id => $(id).disabled = true);
+    ['nowBtn', 'dumpBtn', 'dumpFullBtn'].forEach(id => $(id).disabled = true);
   }
   initSettingsUi();
   UI.conn();
@@ -802,7 +877,8 @@ function init() {
   }, 1000);
   Clocks.tick();
   DataTab.render();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  document.fonts?.ready.then(() => { if ($('tab-graphs').classList.contains('active')) Graphs.draw(); });
+  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
 init();

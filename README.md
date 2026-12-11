@@ -1,50 +1,44 @@
-# WxLogger field app (Chrome web app for Android)
+# WxLogger field app · High Latitude Logistics (Chrome web app for Android)
 
-Six files, no build step, no libraries, no network needed after the first load.
+No build step, no libraries, no network needed after the first load.
 
 | File | What it is |
 |---|---|
-| index.html | screens and styles |
-| app.js | Bluetooth link, download/resume, storage, graphs, clocks |
-| core.js | pure logic: CSV parsing, solar noon, RH over ice (tested separately) |
-| sw.js | offline cache. **Bump `VERSION` whenever you change any file** |
-| manifest.webmanifest, icon-*.png | lets Chrome install it to the home screen |
+| index.html | screens, branding and styles |
+| app.js | Bluetooth link, download/resume, storage, graphs, clocks, units |
+| core.js | pure logic: CSV parsing, solar noon and sun position, RH over ice |
+| wmm.js | World Magnetic Model 2025 (NOAA/BGS), for magnetic declination offline. Valid to 2030 |
+| sw.js | offline cache. **Bump `VERSION` here and `APP_VERSION` in app.js whenever you change any file** |
+| manifest.webmanifest, icon-192.png, icon-512.png, logo-96.png | home-screen install and HLL icon |
+| fonts/ (folder) | Barlow and Barlow Condensed, bundled so the branding works offline (SIL Open Font License) |
 
-## Set up (once, while you still have internet)
+## Set up or update (while you still have internet)
 
-Web Bluetooth only runs on an `https://` page, so the files have to be hosted somewhere once.
-GitHub Pages is free and simple:
+1. On a computer, open the **public** GitHub repo → **Add file → Upload files**. Drag in all the files above,
+   **including the `fonts` folder itself** (drag the folder; Chrome and Edge keep it as a folder). Commit.
+   README.md is optional.
+2. First time only: the repo's **Settings → Pages** (left sidebar, under "Code and automation") →
+   Source: **Deploy from a branch**, branch `main`, folder `/ (root)` → Save.
+3. After a minute, open the app on each phone while online. The version next to the title should read **v5**.
+4. First install: Chrome menu (⋮) → **Add to home screen** / **Install app**. Then test once in airplane mode.
+5. Chrome needs Android's **Nearby devices** permission (Settings → Apps → Chrome → Permissions), and Bluetooth on.
+   After granting it, fully close and reopen the app.
 
-1. Make a new public GitHub repo, e.g. `wxlogger-app`, and upload all six files to the top level.
-2. Repo → Settings → Pages → Source: *Deploy from a branch*, branch `main`, folder `/ (root)` → Save.
-3. After a minute, open `https://<your-user>.github.io/wxlogger-app/` in **Chrome on the Android phone**.
-4. Chrome menu (⋮) → **Add to home screen** / **Install app**.
-5. Open it once from the home-screen icon, then turn on airplane mode and open it again to confirm it works offline.
-6. Give it the "Nearby devices" (and, if asked, location) permission the first time you tap Connect.
+## Tabs
 
-Do this on **every phone** going south, and test against the real logger before you leave.
-
-## Using it
-
-- **Connect**: pick "WxLogger". The app sends STATUS and then `TIME <phone time>`, as wx_sync.py does
-  (you can turn this off on the Logger tab). If the phone's clock is earlier than data you've already
-  downloaded, it refuses to set the logger's clock and tells you why.
-- **Now**: "Read now" sends NOW. Auto-refresh is optional (15/30/60 s). The 2-minute logged record also
-  appears on its own while you're connected.
-- **Data → Download new records**: sends `DUMP <newest saved + 1>`. If the link drops, the app reconnects
-  and resumes, up to 6 tries. Records logged before the clock was set are re-sent on every DUMP and kept once.
-- **Export CSV / Import CSV**: same format as wx_sync.py, so you can merge laptop and phone downloads.
-- **Clocks**: UTC, the site's local time (pick the camp's zone), solar noon, sun elevation and true bearing, and midnight sun / sunrise-sunset.
-  Lat/lon come from "Use phone GPS" or typed in.
-- **Logger**: STATUS, VANE, SCAN, WIND, set the clock, raw commands, and ERASE YES (you have to type YES).
+- **Now**: current conditions (Read now / auto-refresh), UTC, site local time with magnetic declination,
+  and the sun: solar noon, elevation, true bearing (plus magnetic), how fast the bearing is changing, and midnight sun or sunrise/sunset.
+- **Graphs**: temperature, RH, pressure, wind, direction and battery, from 24 h to all data. Tap a graph to read values.
+- **Settings**: clock check, site (name, lat/lon or phone GPS, time zone), units, CSV export/import, phone storage.
+- **Logger**: status, download, commands, log, erase.
 
 ## Things to know
 
+- Units default to °C, kt and hPa. They change the display only: exported CSVs stay in °C, m/s and hPa (same as wx_sync.py).
+- Declination comes from WMM2025 at the site's lat/lon, sea level, today's date. The app warns inside
+  NOAA's caution zone (horizontal field under 6000 nT) and blackout zone (under 2000 nT) near the magnetic poles,
+  and when the model passes its 2030 end date. WMM does not include local magnetic anomalies or magnetic storms.
 - Only one Bluetooth connection at a time: disconnect the laptop first.
-- Keep the app in the foreground during a download. It holds the screen awake, but Android may suspend a
-  backgrounded browser tab.
-- Data lives in Chrome's storage for this site. Clearing Chrome's site data or uninstalling the app deletes it.
-  **Export after every download.**
-- Wind on the Now screen from "Read now" is the mean *so far* in the logger's current 2-minute interval (firmware behaviour).
-- RH over ice uses the Magnus formula with WMO coefficients and is shown only below 0 °C.
-- Updating: edit, bump `VERSION` in sw.js, push. Phones pick up the change after opening the app twice while online.
+- Keep the app in the foreground during a download.
+- Data lives in Chrome's storage for this site. **Export after every download.**
+- Wind from "Read now" is the mean *so far* in the logger's current 2-minute interval (firmware behaviour).
