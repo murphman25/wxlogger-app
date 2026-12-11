@@ -8,7 +8,7 @@ const NUS_SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // we write commands here
 const NUS_TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // logger notifies lines here
 const DEVICE_NAME = 'WxLogger';
-const APP_VERSION = 'v5';
+const APP_VERSION = 'v6';
 const GAP_S = 3 * 120;                                     // break graph lines at gaps longer than this
 
 // ================================================================ settings
@@ -438,12 +438,12 @@ async function download(full) {
 
 // ================================================================ graphs
 const CHARTS = [
-  { title: () => 'Temperature ' + U.tl(), s: [{ f: r => U.t(r.ta), n: 'air', c: '--c1' }, { f: r => U.t(r.tb), n: 'box', c: '--c3' }] },
+  { title: () => 'Temperature ' + U.tl(), s: [{ f: r => U.t(r.ta), n: 'air', c: '--c1' }, { f: r => U.t(r.tb), n: 'box', c: '--c2' }] },
   { title: () => 'Relative humidity %', s: [{ k: 'rh', n: 'over water', c: '--c1' },
       { f: r => (r.ta != null && r.ta < 0 ? C.rhIce(r.rh, r.ta) : null), n: 'over ice (below 0 °C)', c: '--c4' }] },
   { title: () => 'Station pressure ' + U.pl(), s: [{ f: r => U.p(r.p), n: '', c: '--c1' }] },
   { title: () => 'Wind ' + U.wl(), s: [{ f: r => U.w(r.w), n: 'mean', c: '--c1' }, { f: r => U.w(r.g), n: 'gust', c: '--c2' }], y0: 0 },
-  { title: () => 'Wind from ° (true)', s: [{ k: 'd', n: '', c: '--c2', dots: true }], fixed: [0, 360], ticks: [0, 90, 180, 270, 360] },
+  { title: () => 'Wind from ° (true)', s: [{ k: 'd', n: '', c: '--c3', dots: true }], fixed: [0, 360], ticks: [0, 90, 180, 270, 360] },
   { title: () => 'Battery V (no load)', s: [{ k: 'v', n: '', c: '--c3' }] },
 ];
 
@@ -534,8 +534,8 @@ const Graphs = {
     const X = t => L + (t - x0) / (x1 - x0) * W, Y = v => T + (1 - (v - lo) / (hi - lo)) * H;
 
     // grid + y labels
-    ctx.font = '12px Barlow, system-ui, sans-serif'; ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(159,180,196,.14)'; ctx.fillStyle = '#9FB4C4'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
+    ctx.strokeStyle = '#223040'; ctx.fillStyle = '#8b9bab'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (const v of ticks) { const y = Math.round(Y(v)) + .5; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + W, y); ctx.stroke(); ctx.fillText(fmtTick(v, ticks), L - 4, y); }
     // x labels
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -558,7 +558,7 @@ const Graphs = {
     ctx.restore();
     // cursor
     if (this.cursorT != null && this.cursorT >= x0 && this.cursorT <= x1) {
-      ctx.strokeStyle = '#39FF14'; ctx.globalAlpha = .7;
+      ctx.strokeStyle = '#e6edf3'; ctx.globalAlpha = .5;
       const x = Math.round(X(this.cursorT)) + .5; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + H); ctx.stroke();
       ctx.globalAlpha = 1;
     }

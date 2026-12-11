@@ -1,9 +1,8 @@
 // sw.js - offline support. Online: always fetch the newest files (3 s limit), and keep a copy.
 // Offline (or slow): use the saved copy. Bump VERSION when you change any file.
-const VERSION = 'wx-v5';
+const VERSION = 'wx-v6';
 const FILES = ['./', 'index.html', 'core.js', 'wmm.js', 'app.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'logo-96.png',
-  'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2',
   'fonts/barlow-condensed-latin-400-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2',
   'fonts/barlow-condensed-latin-700-normal.woff2'];
 
