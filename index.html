@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
-  /* Fonts are bundled so the app looks right offline (SIL Open Font License, fonts/OFL-LICENSE.txt). Header and footer only. */
+  /* Fonts are bundled so the app looks right offline (SIL Open Font License, fonts/OFL-LICENSE.txt). Header, card titles and footer. */
   @font-face { font-family: 'Barlow Condensed'; font-weight: 400; font-display: swap; src: url(fonts/barlow-condensed-latin-400-normal.woff2) format('woff2'); }
   @font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); }
   @font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); }
@@ -54,7 +54,7 @@
   main { padding: 12px; max-width: 760px; margin: 0 auto; }
   section.tab { display: none; } section.tab.active { display: block; }
   .card { background: var(--deep); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-  .card h2 { font-size: 14px; font-weight: 500; color: var(--glacier); margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .card h2 { font: 600 14px var(--cond); color: var(--glacier); margin: 0 0 10px; text-transform: uppercase; letter-spacing: .2em; }
   .card h2::after { content: ''; display: block; width: 26px; height: 2px; background: var(--neon); margin-top: 6px; }
   .big { font-size: 56px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
   .unit { font-size: 13px; color: var(--glacier); }

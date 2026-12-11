@@ -10,7 +10,7 @@ No build step, no libraries, no network needed after the first load.
 | wmm.js | World Magnetic Model 2025 (NOAA/BGS), for magnetic declination offline. Valid to 2030 |
 | sw.js | offline cache. **Bump `VERSION` here and `APP_VERSION` in app.js whenever you change any file** |
 | manifest.webmanifest, icon-192.png, icon-512.png, logo-96.png | home-screen install and HLL icon |
-| fonts/ (folder) | Barlow Condensed for the header and footer, bundled so it works offline (SIL Open Font License) |
+| fonts/ (folder) | Barlow Condensed for the header, card titles and footer, bundled so it works offline (SIL Open Font License) |
 
 ## Set up or update (while you still have internet)
 
@@ -19,7 +19,7 @@ No build step, no libraries, no network needed after the first load.
    README.md is optional.
 2. First time only: the repo's **Settings → Pages** (left sidebar, under "Code and automation") →
    Source: **Deploy from a branch**, branch `main`, folder `/ (root)` → Save.
-3. After a minute, open the app on each phone while online. The version next to the title should read **v6**.
+3. After a minute, open the app on each phone while online. The version next to the title should read **v7**.
 4. First install: Chrome menu (⋮) → **Add to home screen** / **Install app**. Then test once in airplane mode.
 5. Chrome needs Android's **Nearby devices** permission (Settings → Apps → Chrome → Permissions), and Bluetooth on.
    After granting it, fully close and reopen the app.

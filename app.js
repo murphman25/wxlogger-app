@@ -8,7 +8,7 @@ const NUS_SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // we write commands here
 const NUS_TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // logger notifies lines here
 const DEVICE_NAME = 'WxLogger';
-const APP_VERSION = 'v6';
+const APP_VERSION = 'v7';
 const GAP_S = 3 * 120;                                     // break graph lines at gaps longer than this
 
 // ================================================================ settings
