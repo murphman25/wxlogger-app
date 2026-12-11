@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1720">
+<title>WxLogger</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0f1720; --panel: #17212c; --line: #263342; --text: #e6edf3; --dim: #8b9bab;
+    --accent: #5cb8ff; --warn: #ffb547; --bad: #ff6b6b; --good: #5fd38d;
+    --c1: #5cb8ff; --c2: #ffb547; --c3: #5fd38d; --c4: #d98cff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; }
+  .pill { font-size: 13px; padding: 3px 9px; border-radius: 99px; background: var(--panel); color: var(--dim); }
+  .pill.on { color: var(--good); } .pill.busy { color: var(--warn); }
+  button { font: inherit; color: var(--text); background: #22303f; border: 1px solid #33465a;
+    border-radius: 10px; padding: 9px 14px; min-height: 42px; }
+  button.primary { background: #1d4f7a; border-color: #2a6ca5; }
+  button.danger { background: #5a1f24; border-color: #8a2f37; }
+  button:disabled { opacity: .45; }
+  input, select { font: inherit; color: var(--text); background: #0b1118; border: 1px solid #33465a;
+    border-radius: 8px; padding: 8px 10px; min-height: 40px; width: 100%; }
+  label { display: block; color: var(--dim); font-size: 13px; margin: 10px 0 4px; }
+  main { padding: 12px; max-width: 760px; margin: 0 auto; }
+  section.tab { display: none; } section.tab.active { display: block; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 14px; color: var(--dim); font-weight: 500; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 56px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kv { background: #111a23; border-radius: 10px; padding: 10px; }
+  .kv .k { color: var(--dim); font-size: 12px; }
+  .kv .v { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .kv .s { color: var(--dim); font-size: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1 1 auto; }
+  .muted { color: var(--dim); font-size: 13px; }
+  .warn { color: var(--warn); } .bad { color: var(--bad); } .good { color: var(--good); }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #0b1118;
+    border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 6; }
+  nav button { flex: 1; border: 0; border-radius: 0; background: none; color: var(--dim); font-size: 13px; min-height: 58px; }
+  nav button.active { color: var(--accent); }
+  #log { font: 12px/1.35 ui-monospace, Menlo, monospace; background: #0b1118; border-radius: 10px;
+    padding: 8px; height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  .clock { font-size: 40px; font-weight: 300; font-variant-numeric: tabular-nums; }
+  .chart { position: relative; margin-bottom: 6px; }
+  .chart canvas { width: 100%; height: 150px; display: block; touch-action: pan-y; }
+  .chart .title { font-size: 12px; color: var(--dim); display: flex; gap: 10px; }
+  .chart .title i { font-style: normal; }
+  .seg { display: flex; gap: 4px; flex-wrap: wrap; }
+  .seg button { flex: 1; padding: 6px 4px; min-height: 36px; font-size: 14px; }
+  .seg button.on { background: #1d4f7a; border-color: #2a6ca5; }
+  #readout { min-height: 40px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .progress { height: 6px; background: #0b1118; border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .arrow { display: inline-block; transition: transform .4s; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; max-width: 420px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="siteTitle">WxLogger</h1>
+  <span id="connPill" class="pill">offline</span>
+  <button id="connectBtn" class="primary">Connect</button>
+</header>
+
+<main>
+  <div id="noBle" class="card" hidden>
+    <h2>Bluetooth not available</h2>
+    <div>This page needs Chrome on Android, opened from an <b>https://</b> address (or installed to the home screen from one).
+      Graphs, clocks and saved data still work.</div>
+  </div>
+
+  <!-- ============ NOW ============ -->
+  <section id="tab-now" class="tab active">
+    <div class="card">
+      <h2>Current conditions</h2>
+      <div class="row" style="align-items:flex-end">
+        <div><div class="big" id="nTa">--</div><div class="muted">air °C</div></div>
+        <div style="text-align:right"><div class="muted" id="nAge">no reading yet</div><div class="muted" id="nSrc"></div></div>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <div class="kv"><div class="k" id="nWk">Wind</div><div class="v" id="nW">--</div><div class="s" id="nG"></div></div>
+        <div class="kv"><div class="k">From</div><div class="v"><span class="arrow" id="nArrow">↓</span> <span id="nD">--</span></div><div class="s" id="nDc"></div></div>
+        <div class="kv"><div class="k">RH over water</div><div class="v" id="nRh">--</div><div class="s" id="nRhi"></div></div>
+        <div class="kv"><div class="k">Pressure (station)</div><div class="v" id="nP">--</div><div class="s">hPa</div></div>
+        <div class="kv"><div class="k">Box temp</div><div class="v" id="nTb">--</div><div class="s">°C</div></div>
+        <div class="kv"><div class="k">Battery</div><div class="v" id="nV">--</div><div class="s" id="nVs">V</div></div>
+      </div>
+      <div class="muted" id="nFlags" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <button id="nowBtn">Read now</button>
+        <div style="flex:1.4">
+          <label for="pollSel" style="margin-top:0">Auto-refresh while connected</label>
+          <select id="pollSel">
+            <option value="0">Off</option>
+            <option value="15">Every 15 s</option>
+            <option value="30">Every 30 s</option>
+            <option value="60">Every 60 s</option>
+          </select>
+        </div>
+      </div>
+      <div class="muted" style="margin-top:8px">Each “Read now” powers the logger's sensors for about a tenth of a second.
+        Readings logged every 2 minutes also arrive here on their own while you're connected.</div>
+    </div>
+  </section>
+
+  <!-- ============ GRAPHS ============ -->
+  <section id="tab-graphs" class="tab">
+    <div class="card">
+      <div class="seg" id="rangeSeg">
+        <button data-h="24">24 h</button><button data-h="72">3 d</button><button data-h="168" class="on">7 d</button>
+        <button data-h="720">30 d</button><button data-h="0">All</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="panL">◀ Older</button><button id="panR">Newer ▶</button><button id="panEnd">Latest</button>
+      </div>
+      <div class="muted" id="rangeLbl" style="margin-top:6px"></div>
+      <div id="readout" class="muted">Tap a graph to read values.</div>
+    </div>
+    <div class="card" id="charts"></div>
+  </section>
+
+  <!-- ============ CLOCKS ============ -->
+  <section id="tab-clocks" class="tab">
+    <div class="card">
+      <h2>UTC</h2><div class="clock" id="cUtc">--:--:--</div><div class="muted" id="cUtcD"></div>
+    </div>
+    <div class="card">
+      <h2 id="cLocH">Site local time</h2><div class="clock" id="cLoc">--:--:--</div><div class="muted" id="cLocD"></div>
+    </div>
+    <div class="card">
+      <h2>Sun at the site</h2>
+      <div id="cSunNeedPos" class="warn" hidden>Set the site's latitude and longitude below.</div>
+      <div id="cSun">
+        <div class="grid">
+          <div class="kv"><div class="k">Solar noon (site time)</div><div class="v" id="cNoonL">--</div><div class="s" id="cNoonU"></div></div>
+          <div class="kv"><div class="k">Sun elevation now</div><div class="v" id="cEl">--</div><div class="s" id="cElN"></div></div>
+          <div class="kv"><div class="k">Sun bearing now (true)</div><div class="v"><span class="arrow" id="cAzA">↑</span> <span id="cAz">--</span></div><div class="s" id="cAzC"></div></div>
+          <div class="kv"><div class="k">Bearing changes</div><div class="v" id="cAzR">--</div><div class="s">per hour, right now</div></div>
+          <div class="kv" style="grid-column: span 2"><div class="k">Today</div><div class="v" style="font-size:17px" id="cDay">--</div></div>
+        </div>
+        <div class="muted" style="margin-top:8px">Solar noon = sun highest (due north in the southern hemisphere, due south in the northern).
+          Bearing is from true north, clockwise. A magnetic compass needs your local declination applied. Elevations ignore refraction.</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Clock check</h2>
+      <div id="cLogger" class="muted">Connect to compare the logger's clock with this phone.</div>
+      <div class="muted" style="margin-top:6px">The phone's clock is what gets sent to the logger. In the field, check it against GPS or a camp clock first.</div>
+    </div>
+    <div class="card">
+      <h2>Site</h2>
+      <label for="sName">Name</label><input id="sName" placeholder="e.g. Thwaites camp">
+      <div class="grid">
+        <div><label for="sLat">Latitude (° N, south is negative)</label><input id="sLat" inputmode="decimal" placeholder="-75.5"></div>
+        <div><label for="sLon">Longitude (° E, west is negative)</label><input id="sLon" inputmode="decimal" placeholder="-106.8"></div>
+      </div>
+      <div class="row" style="margin-top:8px"><button id="gpsBtn">Use phone GPS</button></div>
+      <div class="muted" id="gpsMsg"></div>
+      <label for="sTz">Site time zone</label><select id="sTz"></select>
+      <div class="muted">Use the zone your camp keeps. The list comes from the phone, so it works offline.</div>
+    </div>
+  </section>
+
+  <!-- ============ DATA ============ -->
+  <section id="tab-data" class="tab">
+    <div class="card">
+      <h2>Download from logger</h2>
+      <div id="dSummary" class="muted">No data on this phone yet.</div>
+      <div class="row" style="margin-top:10px">
+        <button id="dumpBtn" class="primary">Download new records</button>
+        <button id="dumpFullBtn">Re-download all</button>
+      </div>
+      <div class="progress"><div id="dProg"></div></div>
+      <div id="dStatus" class="muted" style="margin-top:6px"></div>
+      <div class="muted" style="margin-top:6px">Keep the screen on and stay near the box. If the link drops, the app reconnects and continues where it stopped.</div>
+    </div>
+    <div class="card">
+      <h2>Files</h2>
+      <div class="row">
+        <button id="exportBtn">Export CSV</button>
+        <button id="importBtn">Import CSV</button>
+        <input type="file" id="importFile" accept=".csv,text/csv,text/plain" hidden>
+      </div>
+      <div class="muted" style="margin-top:6px">The CSV format is the same as wx_sync.py's, so you can merge phone and laptop downloads either way.
+        Export after every download: Chrome keeps this data on the phone, but a backup costs nothing.</div>
+      <div class="muted" id="storageMsg" style="margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <h2>Phone storage</h2>
+      <button id="clearBtn" class="danger">Delete all data on this phone…</button>
+    </div>
+  </section>
+
+  <!-- ============ LOGGER ============ -->
+  <section id="tab-logger" class="tab">
+    <div class="card">
+      <h2>Logger status</h2>
+      <div id="lStatus" class="muted">Not connected.</div>
+    </div>
+    <div class="card">
+      <h2>Commands</h2>
+      <div class="row">
+        <button data-cmd="STATUS">STATUS</button><button data-cmd="VANE">VANE</button>
+        <button data-cmd="SCAN">SCAN</button><button data-cmd="WIND">WIND</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button data-cmd="WIND SPARKFUN">Set SparkFun</button><button data-cmd="WIND DAVIS">Set Davis</button>
+        <button id="timeBtn">Set clock now</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="rawCmd" maxlength="19" placeholder="Other command" autocapitalize="characters" style="flex:3">
+        <button id="rawBtn">Send</button>
+      </div>
+      <label class="row" style="color:var(--text);font-size:14px;margin-top:12px">
+        <input type="checkbox" id="autoTime" style="width:auto;min-height:0;flex:0"> Set the logger clock from this phone on connect
+      </label>
+    </div>
+    <div class="card"><h2>Log</h2><div id="log"></div></div>
+    <div class="card">
+      <h2>Erase logger</h2>
+      <button id="eraseBtn" class="danger">ERASE YES…</button>
+      <div class="muted" style="margin-top:6px">Wipes every record on the logger. Download and export first.</div>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="now" class="active">Now</button>
+  <button data-tab="graphs">Graphs</button>
+  <button data-tab="clocks">Clocks</button>
+  <button data-tab="data">Data</button>
+  <button data-tab="logger">Logger</button>
+</nav>
+
+<dialog id="confirmDlg">
+  <form method="dialog">
+    <div id="confirmText" style="margin-bottom:10px"></div>
+    <input id="confirmInput" autocomplete="off" autocapitalize="characters">
+    <div class="row" style="margin-top:12px">
+      <button value="cancel">Cancel</button><button id="confirmOk" value="ok" class="danger">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
